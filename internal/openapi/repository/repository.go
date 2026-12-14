@@ -85,6 +85,15 @@ func (r *Repository) Categories(ctx context.Context, typ string) (model.Category
 }
 
 func (r *Repository) SearchBooks(ctx context.Context, req model.BookSearchRequest) (*model.BookSearchOutput, error) {
+	return r.searchBooks(ctx, req, false)
+}
+
+// SearchProvidedManga uses newly stored, exportable chapters for the Manga feed's recent window.
+func (r *Repository) SearchProvidedManga(ctx context.Context, req model.BookSearchRequest) (*model.BookSearchOutput, error) {
+	return r.searchBooks(ctx, req, req.Type == "comic")
+}
+
+func (r *Repository) searchBooks(ctx context.Context, req model.BookSearchRequest, provideManga bool) (*model.BookSearchOutput, error) {
 	if r.db == nil {
 		return nil, errors.New("database is not configured")
 	}
@@ -93,7 +102,7 @@ func (r *Repository) SearchBooks(ctx context.Context, req model.BookSearchReques
 	}
 	page := NormalizePage(req.Page)
 	pageSize := r.cfg.PageSize
-	where, args, err := buildBookWhere(req)
+	where, args, err := buildBookWhereFor(req, provideManga)
 	if err != nil {
 		return nil, err
 	}
@@ -399,6 +408,10 @@ func pageCount(total int64, pageSize int) int {
 }
 
 func buildBookWhere(req model.BookSearchRequest) (string, []any, error) {
+	return buildBookWhereFor(req, false)
+}
+
+func buildBookWhereFor(req model.BookSearchRequest, provideManga bool) (string, []any, error) {
 	clauses := []string{"type = ?"}
 	args := []any{req.Type}
 	if value := strings.TrimSpace(req.Search.VipFree); value != "" {
@@ -430,7 +443,11 @@ func buildBookWhere(req model.BookSearchRequest) (string, []any, error) {
 		if err != nil || hours <= 0 {
 			return "", nil, fmt.Errorf("invalid duration")
 		}
-		clauses = append(clauses, "update_time >= DATE_SUB(NOW(), INTERVAL ? HOUR)")
+		if provideManga && req.Type == "comic" {
+			clauses = append(clauses, `EXISTS (SELECT 1 FROM xjmh_chapter c WHERE c.type = xjmh_book.type AND c.book_id = xjmh_book.id AND c.create_time >= DATE_SUB(NOW(), INTERVAL ? HOUR) AND c.create_time <= NOW() AND c.need_gold IN (1, 3) AND c.status = 1 AND LEFT(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(c.content), c.content, '{}'), '$.data[0].image')), CHAR_LENGTH(CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/'))) = CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/') AND JSON_TYPE(JSON_EXTRACT(IF(JSON_VALID(c.content), c.content, '{}'), '$.data')) = 'ARRAY' AND NOT EXISTS (SELECT 1 FROM JSON_TABLE(IF(JSON_VALID(c.content), c.content, '{}'), '$.data[*]' COLUMNS(img VARCHAR(1024) PATH '$.image' NULL ON EMPTY NULL ON ERROR)) p WHERE p.img IS NULL OR LEFT(p.img, CHAR_LENGTH(CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/'))) <> CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/') OR NOT REGEXP_LIKE(SUBSTRING(p.img, CHAR_LENGTH(CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/')) + 1), '^[0-9]+_[0-9A-Fa-f-]+[.]jpg$', 'c')))`)
+		} else {
+			clauses = append(clauses, "update_time >= DATE_SUB(NOW(), INTERVAL ? HOUR)")
+		}
 		args = append(args, hours)
 	}
 	if len(req.Search.IDs) > 0 {

@@ -140,7 +140,7 @@ func (h *Handler) handleProvideManga(w http.ResponseWriter, r *http.Request) {
 	keyword := strings.TrimSpace(q.Get("wd"))
 	hours := strings.TrimSpace(q.Get("h"))
 
-	books, err := h.repo.SearchBooks(r.Context(), model.BookSearchRequest{
+	books, err := h.repo.SearchProvidedManga(r.Context(), model.BookSearchRequest{
 		Type: "comic",
 		Page: page,
 		Search: model.BookSearchParams{
