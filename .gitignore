@@ -1,0 +1,7 @@
+/docs/*
+/config.json
+/maccms_xjmh
+.idea
+/sql/migrations/
+/data/uploads/
+!/docs/deploy.md

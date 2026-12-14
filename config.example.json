@@ -1,0 +1,90 @@
+{
+  "mysql": {
+    "host": "127.0.0.1",
+    "port": 3306,
+    "user": "root",
+    "password": "",
+    "database": "maccms_spider",
+    "charset": "utf8mb4",
+    "parse_time": true
+  },
+  "api": {
+    "source": "xjmh",
+    "cj_url": "https://example.com/v221",
+    "cj_user_name": "your_username",
+    "cj_pwd": "your_password",
+    "backup_urls": [
+      "https://backup1.example.com",
+      "https://backup2.example.com"
+    ],
+    "timeout_secs": 30,
+    "ppdrama": {
+      "cj_url": "",
+      "backup_urls": [],
+      "server_addr": ":8082",
+      "sign_key": "123",
+      "bundle_id": "com.drama.h5.dj77",
+      "channel_id": "102",
+      "device_id": "",
+      "page_size": 30
+    },
+    "article": {
+      "sources": []
+    },
+    "drama": {
+      "xjmh": {
+        "enabled": true,
+        "types": [
+          "video",
+          "cartoon"
+        ]
+      },
+      "huangguo": {
+        "url": "",
+        "sections": [
+          "/duanju/",
+          "/manju/"
+        ],
+        "max_pages": 0
+      },
+      "huangguo_tags": {
+        "urls": [],
+        "max_pages": 0
+      },
+      "xyezy": {
+        "url": "",
+        "max_pages": 0
+      }
+    }
+  },
+  "spider": {
+    "chapter_page_size": 100,
+    "fetch_chapters": true,
+    "image_workers": 6
+  },
+  "storage": {
+    "type": "local",
+    "cover_storage": "remote",
+    "async_workers": 5,
+    "queue_size": 1000,
+    "local": {
+      "root": "data/uploads",
+      "public_prefix": "http://127.0.0.1:8081",
+      "max_bytes": 20971520
+    },
+    "cloud": {
+      "provider": "",
+      "bucket": "",
+      "endpoint": ""
+    }
+  },
+  "server": {
+    "addr": ":8080"
+  },
+  "openapi": {
+    "addr": ":8081",
+    "page_size": 20,
+    "max_page_size": 200,
+    "vod_play_from": "dplayer"
+  }
+}
