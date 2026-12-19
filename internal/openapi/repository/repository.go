@@ -110,7 +110,8 @@ func (r *Repository) searchBooks(ctx context.Context, req model.BookSearchReques
 	if err != nil {
 		return nil, err
 	}
-	query := `SELECT id, type, title, chapter_count, read_count, score, vip_free, source_status, category_id, category_ids, cover_url, source_cover_url, update_time FROM xjmh_book ` + where + " " + bookOrderBy(req.Search.Sort) + " LIMIT ? OFFSET ?"
+	order := bookOrderByFor(req, provideManga)
+	query := `SELECT id, type, title, chapter_count, read_count, score, vip_free, source_status, category_id, category_ids, cover_url, source_cover_url, update_time FROM xjmh_book ` + where + " " + order + " LIMIT ? OFFSET ?"
 	queryArgs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
 	rows, err := r.db.QueryContext(ctx, query, queryArgs...)
 	if err != nil {
@@ -444,7 +445,7 @@ func buildBookWhereFor(req model.BookSearchRequest, provideManga bool) (string, 
 			return "", nil, fmt.Errorf("invalid duration")
 		}
 		if provideManga && req.Type == "comic" {
-			clauses = append(clauses, `EXISTS (SELECT 1 FROM xjmh_chapter c WHERE c.type = xjmh_book.type AND c.book_id = xjmh_book.id AND c.create_time >= DATE_SUB(NOW(), INTERVAL ? HOUR) AND c.create_time <= NOW() AND c.need_gold IN (1, 3) AND c.status = 1 AND LEFT(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(c.content), c.content, '{}'), '$.data[0].image')), CHAR_LENGTH(CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/'))) = CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/') AND JSON_TYPE(JSON_EXTRACT(IF(JSON_VALID(c.content), c.content, '{}'), '$.data')) = 'ARRAY' AND NOT EXISTS (SELECT 1 FROM JSON_TABLE(IF(JSON_VALID(c.content), c.content, '{}'), '$.data[*]' COLUMNS(img VARCHAR(1024) PATH '$.image' NULL ON EMPTY NULL ON ERROR)) p WHERE p.img IS NULL OR LEFT(p.img, CHAR_LENGTH(CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/'))) <> CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/') OR NOT REGEXP_LIKE(SUBSTRING(p.img, CHAR_LENGTH(CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/')) + 1), '^[0-9]+_[0-9A-Fa-f-]+[.]jpg$', 'c')))`)
+			clauses = append(clauses, `id IN (SELECT DISTINCT c.book_id FROM xjmh_chapter c WHERE c.type = 'comic' AND c.create_time >= DATE_SUB(NOW(), INTERVAL ? HOUR) AND c.create_time <= NOW() AND c.need_gold IN (1, 3) AND c.status = 1 AND LEFT(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(c.content), c.content, '{}'), '$.data[0].image')), CHAR_LENGTH(CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/'))) = CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/') AND JSON_TYPE(JSON_EXTRACT(IF(JSON_VALID(c.content), c.content, '{}'), '$.data')) = 'ARRAY' AND NOT EXISTS (SELECT 1 FROM JSON_TABLE(IF(JSON_VALID(c.content), c.content, '{}'), '$.data[*]' COLUMNS(img VARCHAR(1024) PATH '$.image' NULL ON EMPTY NULL ON ERROR)) p WHERE p.img IS NULL OR LEFT(p.img, CHAR_LENGTH(CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/'))) <> CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/') OR NOT REGEXP_LIKE(SUBSTRING(p.img, CHAR_LENGTH(CONCAT('data/uploads/content/comic/', c.book_id, '/', c.id, '/')) + 1), '^[0-9]+_[0-9A-Fa-f-]+[.]jpg$', 'c')))`)
 		} else {
 			clauses = append(clauses, "update_time >= DATE_SUB(NOW(), INTERVAL ? HOUR)")
 		}
@@ -480,6 +481,15 @@ func parseBoolFilter(value string) (bool, error) {
 	default:
 		return false, errors.New("invalid bool")
 	}
+}
+
+func bookOrderByFor(req model.BookSearchRequest, provideManga bool) string {
+	order := bookOrderBy(req.Search.Sort)
+	if provideManga && req.Type == "comic" && strings.TrimSpace(req.Search.Duration) != "" {
+		// Keep page boundaries deterministic when multiple books have the same sort keys.
+		order += ", id DESC"
+	}
+	return order
 }
 
 func bookOrderBy(sort string) string {
